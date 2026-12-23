@@ -161,6 +161,16 @@ type cache struct {
 	m  map[string]*analysis
 }
 
+const coverPrefix = "vidkomora-cover-"
+
+// RemoveOldCovers deletes covers of analyses that a restart has forgotten.
+func RemoveOldCovers() {
+	old, _ := filepath.Glob(filepath.Join(os.TempDir(), coverPrefix+"*"))
+	for _, f := range old {
+		_ = os.Remove(f)
+	}
+}
+
 func (c *cache) put(a *analysis) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -340,7 +350,7 @@ func (s *Server) downloadRoutes() {
 		}
 		a := &analysis{Analysis: res, ID: rand.Text(), user: c.user.ID, cookie: b.CookieID, expires: time.Now().Add(2 * time.Hour)}
 		if res.Thumbnail != "" {
-			f := filepath.Join(os.TempDir(), "vidkomora-cover-"+a.ID)
+			f := filepath.Join(os.TempDir(), coverPrefix+a.ID)
 			tctx, stop := context.WithTimeout(ctx, 10*time.Second)
 			if s.Queue.SaveThumbnail(tctx, res.Thumbnail, f) == nil {
 				a.file, a.Thumbnail = f, true

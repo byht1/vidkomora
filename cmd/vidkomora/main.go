@@ -157,6 +157,7 @@ func serve(c config) error {
 		}
 	}
 	_ = os.Setenv("TMPDIR", c.tmp) // the container may have a read-only root
+	httpapi.RemoveOldCovers()
 	db, err := store.Open(c.config)
 	if err != nil {
 		return fmt.Errorf("database: %w", err)

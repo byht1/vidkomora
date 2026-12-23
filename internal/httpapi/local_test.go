@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -62,5 +64,20 @@ func TestLocalLogin(t *testing.T) {
 	}
 	if st := c.do("GET", "/auth/me", nil, &out); st != 200 || out.CSRF == "" || out.User.Username != "admin" {
 		t.Errorf("%d %+v", st, out)
+	}
+}
+
+func TestRemoveOldCovers(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir) // Windows
+	for _, n := range []string{coverPrefix + "A", "other"} {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	RemoveOldCovers()
+	if e, _ := os.ReadDir(dir); len(e) != 1 || e[0].Name() != "other" {
+		t.Errorf("%v", e)
 	}
 }
