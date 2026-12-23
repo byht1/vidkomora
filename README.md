@@ -2,7 +2,7 @@
 
 A self-hosted video downloader that is honest about quality. Paste a link, see
 what the site really offers, choose where you will watch it, and get the file.
-It uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org).
+[Website](https://byht1.github.io/vidkomora/). It uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org).
 
 ![Choice of quality: each tile says whether the video is copied or converted, and the queue stays on the right](docs/images/choose.png)
 
