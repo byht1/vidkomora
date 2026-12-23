@@ -21,7 +21,7 @@ RUN set -eu; mkdir -p /out/yt-dlp /out/bin /out/licenses; \
     curl -fsSL --retry 3 -o /out/licenses/yt-dlp-THIRD_PARTY_LICENSES.txt "https://raw.githubusercontent.com/yt-dlp/yt-dlp/$YTDLP_VERSION/THIRD_PARTY_LICENSES.txt"; \
     curl -fsSL --retry 3 -o /out/licenses/deno-LICENSE.md "https://raw.githubusercontent.com/denoland/deno/v$DENO_VERSION/LICENSE.md"
 
-FROM --platform=$BUILDPLATFORM node:24-trixie-slim AS web
+FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
