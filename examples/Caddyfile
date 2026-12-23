@@ -1,0 +1,4 @@
+# Caddy gets the HTTPS certificate itself.
+video.example.com {
+	reverse_proxy vidkomora:8080
+}

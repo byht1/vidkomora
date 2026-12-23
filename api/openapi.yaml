@@ -1,0 +1,826 @@
+openapi: 3.1.0
+info:
+  title: VidKomora API
+  version: '1'
+  license: {name: AGPL-3.0-only, identifier: AGPL-3.0-only}
+  description: |
+    Send `Authorization: Bearer vk_…` with a token from Settings → API tokens.
+    A `read` token may only use GET. Operations that need a browser session
+    list only `session`. Errors are RFC 9457 problems with a stable `code`.
+servers:
+  - url: /api/v1
+paths:
+  /analyses:
+    post:
+      operationId: analyze
+      summary: "Find out what a link offers. May take minutes."
+      security: [{session: []}, {token: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AnalyzeRequest'}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Analysis'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /analyses/{id}/options:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: options
+      summary: "Real choices for a profile, with the conversion plan"
+      security: [{session: []}, {token: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/OptionsRequest'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Option'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /analyses/{id}/thumbnail:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: analysisThumbnail
+      summary: "Cover image"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {'image/*': {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /auth/login:
+    post:
+      operationId: login
+      summary: "Log in"
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Login'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: "Log out"
+      security: [{session: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /auth/me:
+    get:
+      operationId: me
+      summary: "Current user and CSRF token"
+      description: "Opens a session without a password for a visitor from VIDKOMORA_NO_LOGIN_NETWORKS."
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    patch:
+      operationId: updateMe
+      summary: "Change the interface language"
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/UpdateMe'}}}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /auth/password:
+    post:
+      operationId: changePassword
+      summary: "Change the password; other sessions close"
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/ChangePassword'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /cookies:
+    get:
+      operationId: listCookies
+      summary: "Saved cookie files; contents are never returned"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/CookieFile'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: addCookies
+      summary: "Save a Netscape cookies.txt"
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/CookieUpload'}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/CookieFile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /cookies/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    delete:
+      operationId: deleteCookies
+      summary: "Delete a cookie file"
+      security: [{session: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /events:
+    get:
+      operationId: events
+      summary: "Live events (server-sent events): snapshot, job, job_removed, media_added, media_removed, ping"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {'text/event-stream': {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /jobs:
+    get:
+      operationId: listJobs
+      summary: "Queue and recent jobs"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Job'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: addJobs
+      summary: "Add downloads. Send analysis_id with option_id, analysis_id with items, or only url."
+      security: [{session: []}, {token: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/JobRequest'}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Job'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /jobs/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getJob
+      summary: "One job"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Job'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteJob
+      summary: "Remove a job from the list; library files stay"
+      security: [{session: []}, {token: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /jobs/{id}/accept:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: acceptJob
+      summary: "Accept a file that differs from the request"
+      security: [{session: []}, {token: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /jobs/{id}/cancel:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: cancelJob
+      summary: "Stop a job and delete its temporary files"
+      security: [{session: []}, {token: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /jobs/{id}/replace:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: replaceJob
+      summary: "Answer needs_decision with a new choice"
+      security: [{session: []}, {token: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/JobRequest'}}}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /jobs/{id}/retry:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: retryJob
+      summary: "Queue a failed or canceled job again"
+      security: [{session: []}, {token: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /jobs/{id}/thumbnail:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: jobThumbnail
+      summary: "Cover image"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {'image/*': {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /media:
+    get:
+      operationId: listMedia
+      summary: "Search the library"
+      security: [{session: []}, {token: []}]
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: offset, in: query, schema: {type: integer}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/MediaPage'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /media/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getMedia
+      summary: "One library entry"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Media'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteMedia
+      summary: "Delete an entry and its files"
+      security: [{session: []}, {token: []}]
+      parameters:
+        - {name: files, in: query, description: "false keeps the files", schema: {type: boolean, default: true}}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /media/{id}/file:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: downloadMedia
+      summary: "Download the file; supports Range"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {'application/octet-stream': {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /media/{id}/thumbnail:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: mediaThumbnail
+      summary: "Cover image"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {'image/*': {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /profiles:
+    get:
+      operationId: listProfiles
+      summary: "Device profiles"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ProfileItem'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /profiles/{slug}:
+    parameters:
+      - {name: slug, in: path, required: true, schema: {type: string}}
+    put:
+      operationId: putProfile
+      summary: "Create, change or import a profile"
+      security: [{session: []}, {token: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    delete:
+      operationId: deleteProfile
+      summary: "Delete a profile"
+      security: [{session: []}, {token: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+  /settings:
+    get:
+      operationId: getSettings
+      summary: "All settings with their source"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Setting'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    patch:
+      operationId: patchSettings
+      summary: "Change settings"
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SettingsPatch'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Setting'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /setup:
+    get:
+      operationId: setupStatus
+      summary: "Is the first-run wizard needed?"
+      security: []
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/SetupStatus'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /setup/check:
+    post:
+      operationId: setupCheck
+      summary: "Check the setup code and the folders"
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SetupCode'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FolderList'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /setup/complete:
+    post:
+      operationId: setupComplete
+      summary: "Create the administrator"
+      security: []
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/SetupComplete'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Session'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /system/backup:
+    get:
+      operationId: backup
+      summary: "Download a backup without cookies"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {'application/zip': {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /system/diagnostics:
+    get:
+      operationId: diagnostics
+      summary: "Health report"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Report'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /system/engine:
+    get:
+      operationId: engineStatus
+      summary: "yt-dlp versions"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/EngineStatus'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /system/engine/check:
+    post:
+      operationId: engineCheck
+      summary: "Look for a new yt-dlp"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/EngineStatus'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /system/engine/rollback:
+    post:
+      operationId: engineRollback
+      summary: "Return to the previous yt-dlp"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/EngineStatus'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /system/engine/update:
+    post:
+      operationId: engineUpdate
+      summary: "Install the newest yt-dlp after signature and checksum checks"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/EngineStatus'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /system/report:
+    get:
+      operationId: report
+      summary: "The same report as Markdown for an issue"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {'text/plain': {schema: {type: string}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /templates/preview:
+    post:
+      operationId: previewTemplate
+      summary: "Show the path a template gives"
+      security: [{session: []}, {token: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TemplateRequest'}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/TemplatePreview'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /tokens:
+    get:
+      operationId: listTokens
+      summary: "API tokens"
+      security: [{session: []}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Token'}}}}}
+        default: {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: addToken
+      summary: "Create a token; the secret is shown once"
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/TokenRequest'}}}
+      responses:
+        '201': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/NewToken'}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /tokens/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    delete:
+      operationId: deleteToken
+      summary: "Revoke a token"
+      security: [{session: []}]
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Problem'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: vidkomora_session, description: "Changes also need the X-CSRF-Token header."}
+    token: {type: http, scheme: bearer}
+  responses:
+    Problem: {description: Failure, content: {application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        code: {type: string}
+        detail: {type: string}
+        field: {type: string}
+        retry_after: {type: integer}
+    User:
+      type: object
+      required: [id, username, role, locale]
+      properties:
+        id: {type: integer}
+        username: {type: string}
+        role: {type: string}
+        locale: {type: string}
+    Session:
+      type: object
+      required: [user, csrf_token]
+      properties:
+        user: {$ref: '#/components/schemas/User'}
+        csrf_token: {type: string}
+    SetupStatus:
+      type: object
+      required: [required]
+      properties:
+        required: {type: boolean}
+    SetupCode:
+      type: object
+      required: [code]
+      properties:
+        code: {type: string}
+    SetupComplete:
+      type: object
+      required: [code, username, password, locale]
+      properties:
+        code: {type: string}
+        username: {type: string}
+        password: {type: string}
+        locale: {type: string}
+    Login:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string}
+    UpdateMe:
+      type: object
+      required: [locale]
+      properties:
+        locale: {type: string, enum: [en, uk]}
+    ChangePassword:
+      type: object
+      required: [current, password]
+      properties:
+        current: {type: string}
+        password: {type: string}
+    Folder:
+      type: object
+      required: [name, path, writable, atomic_rename, free_bytes]
+      properties:
+        name: {type: string}
+        path: {type: string}
+        writable: {type: boolean}
+        atomic_rename: {type: boolean}
+        free_bytes: {type: integer}
+        problem: {type: string}
+    FolderList:
+      type: object
+      required: [folders]
+      properties:
+        folders: {type: array, items: {$ref: '#/components/schemas/Folder'}}
+    AnalyzeRequest:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string}
+        playlist: {type: boolean}
+        cookie_id: {type: string}
+    Format:
+      type: object
+      required: [id, ext, vcodec, acodec]
+      properties:
+        id: {type: string}
+        ext: {type: string}
+        vcodec: {type: string}
+        acodec: {type: string}
+        width: {type: integer}
+        height: {type: integer}
+        fps: {type: number}
+        hdr: {type: string}
+        bitrate: {type: number}
+        size: {type: integer}
+        language: {type: string}
+        lang_pref: {type: integer}
+    Entry:
+      type: object
+      required: [index, url, title]
+      properties:
+        index: {type: integer}
+        url: {type: string}
+        title: {type: string}
+        duration: {type: number}
+    Analysis:
+      type: object
+      required: [id, url, kind, video_id, title, thumbnail, subtitles, auto_subtitles, chapters, formats, entries]
+      properties:
+        id: {type: string}
+        url: {type: string}
+        kind: {type: string, enum: [video, playlist]}
+        video_id: {type: string}
+        title: {type: string}
+        thumbnail: {type: boolean}
+        subtitles: {type: array, items: {type: string}}
+        auto_subtitles: {type: boolean}
+        chapters: {type: integer}
+        formats: {type: array, items: {$ref: '#/components/schemas/Format'}}
+        entries: {type: array, items: {$ref: '#/components/schemas/Entry'}}
+        uploader: {type: string}
+        site: {type: string}
+        upload_date: {type: string}
+        duration: {type: number}
+        truncated: {type: boolean}
+    OptionsRequest:
+      type: object
+      required: [profile]
+      properties:
+        profile: {type: string}
+        container: {type: string}
+    Option:
+      type: object
+      required: [id, class, container, action, compatible, warnings]
+      properties:
+        id: {type: string}
+        class: {type: integer}
+        container: {type: string}
+        action: {type: string, enum: [copy, audio_transcode, video_transcode]}
+        compatible: {type: boolean}
+        warnings: {type: array, items: {type: string}}
+        width: {type: integer}
+        height: {type: integer}
+        fps: {type: number}
+        hdr: {type: string}
+        video_format: {type: string}
+        audio_format: {type: string}
+        source_vcodec: {type: string}
+        source_acodec: {type: string}
+        vcodec: {type: string}
+        acodec: {type: string}
+        size: {type: integer}
+    Subtitles:
+      type: object
+      properties:
+        langs: {type: array, items: {type: string}}
+        auto: {type: boolean}
+        mode: {type: string, enum: [embed, file, none]}
+    Extras:
+      type: object
+      required: [subtitles, thumbnail, metadata, chapters]
+      properties:
+        subtitles: {$ref: '#/components/schemas/Subtitles'}
+        thumbnail: {type: boolean}
+        metadata: {type: boolean}
+        chapters: {type: boolean}
+    JobRequest:
+      type: object
+      properties:
+        url: {type: string}
+        analysis_id: {type: string}
+        option_id: {type: string}
+        items: {type: array, items: {type: integer}}
+        profile: {type: string}
+        container: {type: string}
+        height: {type: integer}
+        allow_lower: {type: boolean}
+        allow_transcode: {type: boolean}
+        extras: {$ref: '#/components/schemas/Extras'}
+        cookie_id: {type: string}
+        template: {type: string}
+    StoredRequest:
+      type: object
+      required: [url, profile, extras]
+      properties:
+        url: {type: string}
+        profile: {$ref: '#/components/schemas/Profile'}
+        extras: {$ref: '#/components/schemas/Extras'}
+        container: {type: string}
+        height: {type: integer}
+        allow_lower: {type: boolean}
+        allow_transcode: {type: boolean}
+        option: {$ref: '#/components/schemas/Option'}
+        cookie_id: {type: string}
+        template: {type: string}
+        playlist: {type: string}
+        index: {type: integer}
+    Info:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string}
+        uploader: {type: string}
+        video_id: {type: string}
+        site: {type: string}
+        date: {type: string}
+        duration: {type: number}
+        thumbnail: {type: boolean}
+    Progress:
+      type: object
+      required: [stage, percent]
+      properties:
+        stage: {type: string, enum: [analyzing, downloading, processing, waiting_transcode, transcoding, verifying, publishing]}
+        percent: {type: number}
+        speed: {type: number}
+        eta: {type: number}
+    Probe:
+      type: object
+      required: [class, container]
+      properties:
+        class: {type: integer}
+        container: {type: string}
+        width: {type: integer}
+        height: {type: integer}
+        fps: {type: number}
+        hdr: {type: string}
+        vcodec: {type: string}
+        acodec: {type: string}
+        duration: {type: number}
+        bitrate: {type: integer}
+    Job:
+      type: object
+      required: [id, state, position, created_at, attempts, request, info]
+      properties:
+        id: {type: string}
+        state: {type: string, enum: [queued, running, needs_decision, completed, failed, canceled]}
+        position: {type: integer}
+        created_at: {type: integer}
+        attempts: {type: integer}
+        request: {$ref: '#/components/schemas/StoredRequest'}
+        info: {$ref: '#/components/schemas/Info'}
+        finished_at: {type: integer}
+        error_code: {type: string}
+        error_detail: {type: string}
+        mismatch: {type: array, items: {type: string}}
+        probe: {$ref: '#/components/schemas/Probe'}
+        media_id: {type: string}
+        progress: {$ref: '#/components/schemas/Progress'}
+    Media:
+      type: object
+      required: [id, title, path, subtitles, size, source_url, profile, expected, actual, mismatch, created_at, missing]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        path: {type: string}
+        subtitles: {type: array, items: {type: string}}
+        size: {type: integer}
+        source_url: {type: string}
+        profile: {type: string}
+        expected: {$ref: '#/components/schemas/Option'}
+        actual: {$ref: '#/components/schemas/Probe'}
+        mismatch: {type: array, items: {type: string}}
+        created_at: {type: integer}
+        missing: {type: boolean}
+        uploader: {type: string}
+        site: {type: string}
+        duration: {type: number}
+        encoder: {type: string}
+        thumbnail: {type: boolean}
+    MediaPage:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Media'}}
+        total: {type: integer}
+    Profile:
+      type: object
+      required: [schema, slug, name, kind]
+      properties:
+        schema: {type: integer}
+        slug: {type: string}
+        name: {type: string}
+        kind: {type: string, enum: [video, audio]}
+        containers: {type: array, items: {type: string}}
+        video_codecs: {type: array, items: {type: string}}
+        audio_codecs: {type: array, items: {type: string}}
+        max_height: {type: integer}
+        hdr: {type: boolean}
+        transcode_video: {type: string}
+        audio_format: {type: string}
+        subtitles: {type: string}
+    Setting:
+      type: object
+      required: [key, type, source, env, value, default]
+      properties:
+        key: {type: string}
+        type: {type: string, enum: [int, bool, string, list]}
+        source: {type: string, enum: [env, saved, default]}
+        env: {type: string}
+        value: {}
+        default: {}
+        min: {type: integer}
+        max: {type: integer}
+    SettingsPatch: {type: object, additionalProperties: true}
+    TemplateRequest:
+      type: object
+      required: [template]
+      properties:
+        template: {type: string}
+        analysis_id: {type: string}
+    TemplatePreview:
+      type: object
+      required: [path]
+      properties:
+        path: {type: string}
+    CookieFile:
+      type: object
+      required: [id, name, domains, created_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        domains: {type: array, items: {type: string}}
+        created_at: {type: integer}
+    CookieUpload:
+      type: object
+      required: [name, content]
+      properties:
+        name: {type: string}
+        content: {type: string}
+    Token:
+      type: object
+      required: [id, name, scope, created_at, last_used_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        scope: {type: string, enum: [read, full]}
+        created_at: {type: integer}
+        last_used_at: {type: [integer, "null"]}
+    TokenRequest:
+      type: object
+      required: [name, scope]
+      properties:
+        name: {type: string}
+        scope: {type: string, enum: [read, full]}
+    NewToken:
+      type: object
+      required: [token, secret]
+      properties:
+        token: {$ref: '#/components/schemas/Token'}
+        secret: {type: string}
+    EngineStatus:
+      type: object
+      required: [current, bundled, installed, update_available]
+      properties:
+        current: {type: string}
+        bundled: {type: string}
+        installed: {type: array, items: {type: string}}
+        update_available: {type: boolean}
+        latest: {type: string}
+        checked_at: {type: integer}
+        rollback_to: {type: string}
+    Report:
+      type: object
+      required: [version, platform, cpus, uptime_seconds, engine, ffmpeg, hardware_encoders, folders, jobs, errors, changed_settings]
+      properties:
+        version: {type: string}
+        platform: {type: string}
+        cpus: {type: integer}
+        uptime_seconds: {type: integer}
+        engine: {$ref: '#/components/schemas/EngineStatus'}
+        ffmpeg: {type: string}
+        hardware_encoders: {type: array, items: {type: string}}
+        folders: {type: array, items: {$ref: '#/components/schemas/Folder'}}
+        jobs: {type: object, additionalProperties: {type: integer}}
+        errors: {type: object, additionalProperties: {type: integer}}
+        changed_settings: {type: array, items: {type: string}}
+    ProfileItem: {allOf: [{$ref: '#/components/schemas/Profile'}, {type: object, required: [builtin], properties: {builtin: {type: boolean}}}]}

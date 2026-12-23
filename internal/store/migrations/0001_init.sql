@@ -1,0 +1,29 @@
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'admin', locale TEXT NOT NULL DEFAULT 'en', created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE api_tokens (
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE, scope TEXT NOT NULL, created_at INTEGER NOT NULL, last_used_at INTEGER
+) STRICT;
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+CREATE TABLE profiles (slug TEXT PRIMARY KEY, spec TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT;
+CREATE TABLE cookie_files (
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, domains TEXT NOT NULL, created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, state TEXT NOT NULL,
+  position INTEGER NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX jobs_state ON jobs(state, position);
+CREATE TABLE media (
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL,
+  uploader TEXT NOT NULL, rel_path TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX media_created ON media(user_id, created_at DESC);
+CREATE VIRTUAL TABLE media_fts USING fts5(id UNINDEXED, title, uploader, tokenize = 'unicode61 remove_diacritics 0');

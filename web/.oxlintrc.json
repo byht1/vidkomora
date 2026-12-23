@@ -1,0 +1,10 @@
+{
+  "plugins": ["react", "jsx-a11y", "typescript"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "react/react-in-jsx-scope": "off", "react/rules-of-hooks": "error", "react/exhaustive-deps": "warn",
+    "react/set-state-in-effect": "off", "jsx-a11y/prefer-tag-over-role": "off",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
+  },
+  "ignorePatterns": ["src/schema.d.ts"]
+}

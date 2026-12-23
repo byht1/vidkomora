@@ -1,0 +1,12 @@
+name: Problem
+description: Something does not work
+labels: [bug]
+body:
+  - type: checkboxes
+    attributes:
+      label: Before you write
+      options:
+        - { label: "I updated yt-dlp in Settings and tried again", required: true }
+        - { label: "The video is not protected by DRM and I have the right to download it", required: true }
+  - { type: textarea, attributes: { label: What happened, description: "What did you do, what did you expect, what did you see? Give the site name, not a private link." }, validations: { required: true } }
+  - { type: textarea, attributes: { label: Report, description: "Settings, Diagnostics and backup, Report for a GitHub issue. It has no links, cookies or tokens." }, validations: { required: true } }

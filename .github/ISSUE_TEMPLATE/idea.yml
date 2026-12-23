@@ -1,0 +1,5 @@
+name: Idea
+description: Something is missing
+labels: [idea]
+body:
+  - { type: textarea, attributes: { label: What do you want to do, description: "Describe the task, not only the button." }, validations: { required: true } }

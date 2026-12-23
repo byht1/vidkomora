@@ -1,0 +1,10 @@
+**
+!cmd
+!internal
+!web
+web/node_modules
+web/dist
+!go.mod
+!go.sum
+!LICENSE
+!THIRD_PARTY.md

@@ -1,0 +1,9 @@
+# docker compose -f compose.yaml -f examples/compose.traefik.yaml up -d
+services:
+  vidkomora:
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.vidkomora.rule: Host(`video.example.com`)
+      traefik.http.routers.vidkomora.entrypoints: websecure
+      traefik.http.routers.vidkomora.tls.certresolver: letsencrypt
+      traefik.http.services.vidkomora.loadbalancer.server.port: "8080"

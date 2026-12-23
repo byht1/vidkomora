@@ -1,0 +1,11 @@
+/bin/
+/data/
+node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/e2e/test-results/
+/e2e/playwright-report/
+*.exe
+.env
+server.log
+/.claude/

@@ -1,0 +1,21 @@
+services:
+  vidkomora:
+    image: ${VIDKOMORA_IMAGE:-ghcr.io/byht1/vidkomora:latest}
+    container_name: vidkomora
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - ./config:/config
+      - ./downloads:/downloads
+      - ./tmp:/tmp-downloads
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE] # only until PUID is applied
+    # Intel or AMD video card:
+    # devices: ["/dev/dri:/dev/dri"]
