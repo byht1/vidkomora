@@ -41,6 +41,7 @@ var Defs = []Def{
 	{Key: "default_profile", Type: "string", Default: "tv"},
 	{Key: "max_file_size_mb", Type: "int", Default: 0, Min: 0, Max: 10_000_000},
 	{Key: "min_free_space_mb", Type: "int", Default: 1024, Min: 0, Max: 10_000_000},
+	{Key: "device_file_minutes", Type: "int", Default: 60, Min: 1, Max: 43_200},
 	{Key: "hardware_acceleration", Type: "bool", Default: true},
 	{Key: "engine_update_check", Type: "bool", Default: true},
 	{Key: "allowed_private_hosts", Type: "list", Default: []string{}, check: func(v any) error {

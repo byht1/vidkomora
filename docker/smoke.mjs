@@ -100,6 +100,17 @@ try {
   assert.match(inside(`stat -c %u:%g "/downloads/${m.path}"`), /^1234:1235$/);
   say("2160p is 2160p according to ffprobe, moved across file systems, owned by PUID:PGID");
 
+  const a = await api("POST", "/analyses", { url: link });
+  const o = (await api("POST", `/analyses/${a.id}/options`, { profile: "tv" })).find((x) => x.action === "copy");
+  id = (await api("POST", "/jobs", { analysis_id: a.id, option_id: o.id, profile: "tv", to_device: true }))[0].id;
+  const kept = await until("file for the browser", async () => { const j = await job(id); return j.state === "completed" && j; });
+  const file = await fetch(`${base}/jobs/${id}/files/0`, { headers: { cookie } });
+  assert.equal((await file.arrayBuffer()).byteLength, kept.files[0].size);
+  assert.equal(inside(`ls /tmp-downloads/jobs/${id}`), "out");
+  await api("DELETE", `/jobs/${id}`);
+  assert.equal(inside("ls /tmp-downloads/jobs"), "");
+  say("a file for the browser stays out of the library");
+
   delay = 1500;
   id = await choose("copy", 2160, "archive");
   await until("half of the download", async () => (await job(id)).progress?.percent > 20);

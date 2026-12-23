@@ -44,6 +44,7 @@ type Request struct {
 	Template       string        `json:"template,omitempty"`
 	Playlist       string        `json:"playlist,omitempty"`
 	Index          int           `json:"index,omitempty"`
+	ToDevice       bool          `json:"to_device,omitempty"` // for the browser, not for the library
 }
 
 // Info is the part of an analysis kept with a job.
@@ -79,6 +80,10 @@ type Job struct {
 	Probe       *media.Probe `json:"probe,omitempty"`
 	MediaID     string       `json:"media_id,omitempty"`
 	Progress    *Progress    `json:"progress,omitempty"`
+	Files       []File       `json:"files,omitempty"`      // wait for the browser
+	KeptSince   int64        `json:"kept_since,omitempty"` // finished or last read
+	ExpiresAt   int64        `json:"expires_at,omitempty"` // calculated from the setting
+	Expired     bool         `json:"expired,omitempty"`
 	// Internal facts, saved but never sent to clients.
 	Accepted bool   `json:"-"` // the user accepted a mismatch
 	Claim    string `json:"-"` // name reserved in the library

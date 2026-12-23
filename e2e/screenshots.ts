@@ -42,7 +42,7 @@ test("screenshots", async ({ page, context }) => {
   };
   const add = async (path: string, name: string) => {
     await start(path, name);
-    await page.getByRole("button", { name: /^Download \(/ }).click();
+    await page.getByRole("button", { name: "Save to the server" }).click();
     await expect(page.getByText("Added to the queue")).toBeVisible();
   };
   await page.emulateMedia({ colorScheme: "dark" });
@@ -50,7 +50,7 @@ test("screenshots", async ({ page, context }) => {
   await add("ok", names[1]!);
   await expect(page.getByRole("link", { name: "Save to this device" })).toHaveCount(2);
   await add("lower", names[2]!);
-  await expect(page.getByText("The file is not what wAs promised")).toBeVisible();
+  await expect(page.getByText("The file is not what was promised")).toBeVisible();
   await page.screenshot({ path: out("home.png") });
   await add("slow", names[1]!);
   await expect(page.getByText(/Downloading \d+%/)).toBeVisible();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Analysis, api, type CookieFile, type Extras, type Job, type JobRequest, type Media, type Option, type ProfileItem, type Setting, url } from "../api";
+import { saveHere } from "../device";
 import { dynamic, type Key, type T, useFormat, useI18n } from "../i18n";
 import { Check, codec, Confirm, Failure, Field, streams, submit, Thumb, useAction } from "../ui";
 
@@ -19,7 +20,7 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
   const [start, setStart] = useState("tv");
   const [template, setTemplate] = useState("");
   const [a, setA] = useState<Analysis | null>(null);
-  const [added, setAdded] = useState(false);
+  const [added, setAdded] = useState<"" | "device" | "server">("");
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
   const analyze = useAction(async (u: string, playlist: boolean) => {
     location.hash = "#/downloads";
     setA(null);
-    setAdded(false);
+    setAdded("");
     setA(await api<Analysis>("POST", "/analyses", { url: u.trim(), playlist, cookie_id: cookie }));
   });
   const { run } = analyze;
@@ -50,18 +51,20 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
   }, [replacing]);
 
   const add = async (r: JobRequest) => {
+    let ids = replacing ? [replacing.id] : [];
     if (replacing) await api("POST", `/jobs/${replacing.id}/replace`, r);
-    else await api("POST", "/jobs", r);
+    else ids = (await api<Job[]>("POST", "/jobs", r)).map((j) => j.id);
+    if (r.to_device) saveHere(...ids);
     setA(null);
     setLink("");
     onReplaced();
-    setAdded(true);
+    setAdded(r.to_device ? "device" : "server");
     input.current?.focus();
   };
 
   const form = (
     <form className="link" onSubmit={submit(() => run(link, false))}>
-      <input ref={input} aria-label={t("home.url")} type="url" inputMode="url" required placeholder={t("home.placeholder")} autoComplete="off" value={link} onChange={(e) => { setLink(e.target.value); setAdded(false); }} />
+      <input ref={input} aria-label={t("home.url")} type="url" inputMode="url" required placeholder={t("home.placeholder")} autoComplete="off" value={link} onChange={(e) => { setLink(e.target.value); setAdded(""); }} />
       {cookies.length > 0 && (
         <select aria-label={t("home.cookies")} value={cookie} onChange={(e) => setCookie(e.target.value)}>
           <option value="">{t("home.noCookies")}</option>
@@ -82,7 +85,7 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
         )}
         <div role="status">
           {analyze.busy && <div className="hero waiting"><p className="cap working">{t("home.analyzing")}</p></div>}
-          {added && <p className="notice ok">{t("home.added")}</p>}
+          {added && <p className="notice ok">{t(added === "device" ? "home.addedDevice" : "home.added")}</p>}
         </div>
         <Failure error={analyze.error} />
         {a && profiles.length > 0 && (
@@ -131,7 +134,7 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
   const [height, setHeight] = useState(0);
   const [lower, setLower] = useState(false);
   const [convert, setConvert] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"" | "device" | "server">("");
   const [error, setError] = useState<unknown>(null);
   const add = useAction(onAdd);
   const list = a.kind === "playlist";
@@ -154,12 +157,14 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
 
   const option = options?.find((o) => o.id === picked);
   const formats = profile.kind === "audio" ? ["mp3", "m4a", "opus", "flac"] : ["mp4", "mkv", "webm"];
-  const send = (allow: boolean) =>
+  const send = (allow: boolean, device: boolean) =>
     void add.run({
-      analysis_id: a.id, profile: slug, container, extras, template: name === template ? "" : name, allow_transcode: allow,
+      analysis_id: a.id, profile: slug, container, extras, template: name === template ? "" : name, allow_transcode: allow, to_device: device,
       ...(list ? { items: [...items], height, allow_lower: lower } : { option_id: picked }),
     });
-  const go = () => (list ? send(convert) : option && option.action !== "copy" ? setAsking(true) : send(false));
+  const go = (device: boolean) =>
+    list ? send(convert, device) : option && option.action !== "copy" ? setAsking(device ? "device" : "server") : send(false, device);
+  const blocked = add.busy || (list ? items.size === 0 : !option);
 
   return (
     <section className="choice" aria-label={a.title}>
@@ -171,7 +176,7 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
           {onPlaylist && <p>{t("home.playlistHint")} <button type="button" onClick={onPlaylist}>{t("home.openPlaylist")}</button></p>}
         </div>
       </div>
-      <form onSubmit={submit(go)}>
+      <form onSubmit={submit(() => go(true))}>
         {list && <Items a={a} items={items} onChange={setItems} />}
         <div className="picks">
         <fieldset className="seg">
@@ -218,13 +223,17 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
           <TemplateField value={name} onChange={setName} analysis={list ? "" : a.id} />
         </details>
         <Failure error={add.error} />
-        <button className="primary big" disabled={add.busy || (list ? items.size === 0 : !option)}>
-          {option && option.action !== "copy" ? t("home.downloadConvert") : t("home.download")}
-          {!list && option?.size ? ` (≈ ${f.size(option.size)})` : ""}
-        </button>
+        <div className="row">
+          <button className="primary big" disabled={blocked}>
+            {!list && option && option.action !== "copy" ? t("home.saveConvert") : t("home.save")}
+            {!list && option?.size ? ` (≈ ${f.size(option.size)})` : ""}
+          </button>
+          <button type="button" className="big" disabled={blocked} onClick={() => go(false)}>{t("home.saveServer")}</button>
+        </div>
+        <p className="hint">{t("home.saveHelp")}</p>
       </form>
       {asking && option && (
-        <Confirm title={t(option.action === "video_transcode" ? "confirm.title" : "confirm.audioTitle")} yes={t("confirm.yes")} onYes={() => send(true)} onClose={() => setAsking(false)}>
+        <Confirm title={t(option.action === "video_transcode" ? "confirm.title" : "confirm.audioTitle")} yes={t("confirm.yes")} onYes={() => send(true, asking === "device")} onClose={() => setAsking("")}>
           <p>{plan(option)}</p>
           <Warnings o={option} />
         </Confirm>

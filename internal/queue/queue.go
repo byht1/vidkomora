@@ -51,6 +51,8 @@ type Manager struct {
 	coding   int           // active conversions
 	changed  chan struct{} // closed when a conversion slot may be free
 	stopping bool
+	reading  map[string]int // open device files per job
+	quit     chan struct{}
 	wg       sync.WaitGroup
 
 	subMu sync.Mutex
@@ -67,6 +69,7 @@ type run struct {
 // Start recovers interrupted jobs and begins to work.
 func (m *Manager) Start() error {
 	m.runs, m.subs, m.changed = map[string]*run{}, map[chan Event]int64{}, make(chan struct{})
+	m.reading, m.quit = map[string]int{}, make(chan struct{})
 	if m.Stall == 0 {
 		m.Stall = 10 * time.Minute
 	}
@@ -74,7 +77,7 @@ func (m *Manager) Start() error {
 		return err
 	}
 	keep := map[string]bool{}
-	rows, err := m.DB.Query("SELECT id FROM jobs WHERE state IN (?,?,?)", Queued, Failed, NeedsDecision)
+	rows, err := m.DB.Query("SELECT id FROM jobs WHERE state IN (?,?,?) OR json_extract(data,'$.kept_since')>0", Queued, Failed, NeedsDecision)
 	if err != nil {
 		return err
 	}
@@ -91,6 +94,7 @@ func (m *Manager) Start() error {
 		}
 	}
 	m.Settings.OnChange(func() { m.freed(); m.pump() })
+	m.wg.Go(m.reapLoop)
 	m.pump()
 	return nil
 }
@@ -98,6 +102,9 @@ func (m *Manager) Start() error {
 // Stop ends all processes. The jobs continue after the next start.
 func (m *Manager) Stop() {
 	m.mu.Lock()
+	if !m.stopping {
+		close(m.quit)
+	}
 	m.stopping = true
 	for _, r := range m.runs {
 		r.cancel(errShutdown)
@@ -142,7 +149,7 @@ func scanJob(s scanner) (*Job, error) {
 
 func (m *Manager) save(j *Job) error {
 	r := record{Job: *j, Accepted: j.Accepted, Claim: j.Claim, Size: j.Size, Encoder: j.Encoder, Ready: j.Ready}
-	r.Progress = nil
+	r.Progress, r.ExpiresAt = nil, 0
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -161,6 +168,11 @@ func (m *Manager) update(j *Job) {
 }
 
 func (m *Manager) live(j *Job) *Job {
+	if j.KeptSince > 0 {
+		c := *j
+		c.ExpiresAt = c.KeptSince + m.keepMillis()
+		return &c
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if r := m.runs[j.ID]; r != nil && j.State == Running {
@@ -324,7 +336,7 @@ func (m *Manager) Retry(user int64, id string) error {
 	if err != nil {
 		return err
 	}
-	if j.State != Failed && j.State != Canceled {
+	if j.State != Failed && j.State != Canceled && !(j.State == Completed && j.Expired) {
 		return ErrState
 	}
 	return m.requeue(j)
@@ -332,6 +344,7 @@ func (m *Manager) Retry(user int64, id string) error {
 
 func (m *Manager) requeue(j *Job) error {
 	j.State, j.ErrorCode, j.ErrorDetail, j.FinishedAt, j.Mismatch, j.Probe = Queued, "", "", 0, nil, nil
+	j.Expired = false
 	if err := m.save(j); err != nil {
 		return err
 	}
@@ -427,7 +440,9 @@ func (m *Manager) finish(ctx context.Context, j *Job, r *run, err error) {
 		return // Start requeues; Cancel writes the final state
 	case err == nil:
 		j.State = Completed
-		_ = os.RemoveAll(m.dir(j.ID))
+		if len(j.Files) == 0 {
+			_ = os.RemoveAll(m.dir(j.ID))
+		}
 	case errors.As(err, &d):
 		j.State, j.ErrorCode = NeedsDecision, d.code
 	default:

@@ -26,8 +26,12 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 func (m *Manager) minFree() int64 { return int64(m.Settings.Int("min_free_space_mb")) << 20 }
 
-func (m *Manager) space(need int64) error {
-	for _, d := range []string{m.Tmp, m.Library.Dir} {
+func (m *Manager) space(need int64, device bool) error {
+	dirs := []string{m.Tmp, m.Library.Dir}
+	if device {
+		dirs = dirs[:1]
+	}
+	for _, d := range dirs {
 		if free, err := library.FreeBytes(d); err == nil && free < need+m.minFree() {
 			return apperr.New("disk_full", "")
 		}
@@ -83,7 +87,7 @@ func (m *Manager) work(ctx context.Context, j *Job, r *run) error {
 	if maxSize > 0 && o.Size > maxSize {
 		return apperr.New("too_large", "")
 	}
-	if err := m.space(o.Size); err != nil {
+	if err := m.space(o.Size, j.Request.ToDevice); err != nil {
 		return err
 	}
 
@@ -226,6 +230,19 @@ func (m *Manager) verifyAndPublish(ctx context.Context, j *Job, r *run, file str
 		j.Ready = filepath.Base(file)
 		return decision{"mismatch"}
 	}
+	tmpl := j.Request.Template
+	if tmpl == "" {
+		tmpl = m.Settings.String("output_template")
+	}
+	base := naming.Render(tmpl, Fields(j.Info, j.Request, p))
+	subs, _ := filepath.Glob(filepath.Join(m.dir(j.ID), "media.*.srt"))
+	if j.Request.ToDevice {
+		named := map[string]string{}
+		for _, s := range subs {
+			named[subLang(s)] = s
+		}
+		return m.handOver(j, file, base, named)
+	}
 	m.stage(j, r, Progress{Stage: StagePublishing, Percent: -1})
 	st, err := os.Stat(file)
 	if err != nil {
@@ -235,13 +252,7 @@ func (m *Manager) verifyAndPublish(ctx context.Context, j *Job, r *run, file str
 		return apperr.New("disk_full", "")
 	}
 	j.Size = st.Size()
-	tmpl := j.Request.Template
-	if tmpl == "" {
-		tmpl = m.Settings.String("output_template")
-	}
-	base := naming.Render(tmpl, Fields(j.Info, j.Request, p))
 	ext := filepath.Ext(file)
-	subs, _ := filepath.Glob(filepath.Join(m.dir(j.ID), "media.*.srt"))
 	rel, err := m.Library.Publish(ctx, j.ID, file, base, ext, func(rel string) error { j.Claim = rel; return m.save(j) })
 	if err != nil {
 		return err
@@ -249,8 +260,7 @@ func (m *Manager) verifyAndPublish(ctx context.Context, j *Job, r *run, file str
 	// From here on the file is visible; finish even if a cancel arrives.
 	var names []string
 	for _, s := range subs {
-		lang := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(s), "media"), ".srt") // ".uk"
-		n, err := m.Library.Publish(context.Background(), j.ID, s, strings.TrimSuffix(rel, ext)+naming.Part("x" + lang)[1:], ".srt", nil)
+		n, err := m.Library.Publish(context.Background(), j.ID, s, strings.TrimSuffix(rel, ext)+subLang(s), ".srt", nil)
 		if err != nil {
 			slog.Warn("subtitle was not saved", "job", j.ID, "error", err)
 			continue
@@ -258,6 +268,11 @@ func (m *Manager) verifyAndPublish(ctx context.Context, j *Job, r *run, file str
 		names = append(names, n)
 	}
 	return m.record(j, names)
+}
+
+// subLang returns ".uk" for media.uk.srt.
+func subLang(file string) string {
+	return naming.Part("x" + strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "media"), ".srt"))[1:]
 }
 
 // Fields are the template values of a job.

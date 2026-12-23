@@ -64,6 +64,7 @@ value from a variable is locked in the interface.
 | `VIDKOMORA_DEFAULT_PROFILE` | `tv` | profile chosen first |
 | `VIDKOMORA_MAX_FILE_SIZE_MB` | `0` | largest file, 0 means no limit |
 | `VIDKOMORA_MIN_FREE_SPACE_MB` | `1024` | free space that always stays |
+| `VIDKOMORA_DEVICE_FILE_MINUTES` | `60` | how long a file of the button "Save" waits on the server for the browser |
 | `VIDKOMORA_HARDWARE_ACCELERATION` | `true` | use a video card when it works |
 | `VIDKOMORA_ENGINE_UPDATE_CHECK` | `true` | ask GitHub once a day for a new yt-dlp version |
 | `VIDKOMORA_ALLOWED_PRIVATE_HOSTS` | empty | local addresses that links may open |

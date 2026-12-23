@@ -355,6 +355,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{id}/files/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        /** Download a waiting file of a to_device job; supports Range */
+        get: operations["downloadJobFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{id}/file": {
         parameters: {
             query?: never;
@@ -823,6 +843,8 @@ export interface components {
             extras?: components["schemas"]["Extras"];
             cookie_id?: string;
             template?: string;
+            /** @description Keep the file for the browser for a limited time, not in the library */
+            to_device?: boolean;
         };
         StoredRequest: {
             url: string;
@@ -837,6 +859,7 @@ export interface components {
             template?: string;
             playlist?: string;
             index?: number;
+            to_device?: boolean;
         };
         Info: {
             title: string;
@@ -866,6 +889,10 @@ export interface components {
             duration?: number;
             bitrate?: number;
         };
+        WaitingFile: {
+            name: string;
+            size: number;
+        };
         Job: {
             id: string;
             /** @enum {string} */
@@ -881,6 +908,10 @@ export interface components {
             mismatch?: string[];
             probe?: components["schemas"]["Probe"];
             media_id?: string;
+            files?: components["schemas"]["WaitingFile"][];
+            kept_since?: number;
+            expires_at?: number;
+            expired?: boolean;
             progress?: components["schemas"]["Progress"];
         };
         Media: {
@@ -1563,6 +1594,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadJobFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
             };
             default: components["responses"]["Problem"];
         };

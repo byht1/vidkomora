@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { saveFinished } from "./device";
 import { api, type Folder, type Job, type Media, type Session, setCsrf, setLoggedOut, url } from "./api";
 import { languages, useI18n } from "./i18n";
 import { Downloads } from "./pages/Downloads";
@@ -165,6 +166,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
   }, []);
+  useEffect(() => saveFinished(jobs), [jobs]);
   const active = jobs.filter((j) => j.state === "running" || j.state === "queued" || j.state === "needs_decision").length;
   useEffect(() => void (document.title = `${active ? `(${active}) ` : ""}${t(`nav.${page}`)} | VidKomora`), [page, active, t]);
   const logout = async () => {

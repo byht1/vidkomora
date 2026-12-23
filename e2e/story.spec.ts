@@ -72,7 +72,7 @@ test("the chosen 2160p arrives as 2160p", async () => {
   await page.getByRole("radio", { name: /^2160p.*VP9.*Перевірте пристрій/ }).check();
   await expect(page.getByText("Пристрій може не підтримувати VP9")).toBeVisible();
   await accessible();
-  await page.getByRole("button", { name: /^Завантажити \(/ }).click();
+  await page.getByRole("button", { name: "Зберегти на сервер" }).click();
   const save = page.getByRole("link", { name: "Зберегти на цей пристрій" });
   await expect(save).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent("download"), save.click()]);
@@ -83,11 +83,11 @@ test("the chosen 2160p arrives as 2160p", async () => {
 test("conversion starts only after a question", async () => {
   await analyze("ok");
   await page.getByRole("radio", { name: /^2160p.*Буде перекодовано/ }).check();
-  await page.getByRole("button", { name: /^Завантажити й перекодувати/ }).click();
+  await page.getByRole("button", { name: "Зберегти на сервер" }).click();
   await expect(page.getByRole("dialog")).toContainText("VP9 → HEVC");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
-  await page.getByRole("button", { name: /^Завантажити й перекодувати/ }).click();
+  await page.getByRole("button", { name: "Зберегти на сервер" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Перекодувати" }).click();
   await expect(page.getByRole("link", { name: "Зберегти на цей пристрій" })).toHaveCount(2);
 });
@@ -95,7 +95,7 @@ test("conversion starts only after a question", async () => {
 test("a lower result is reported, not hidden", async () => {
   await analyze("lower");
   await page.getByRole("radio", { name: /^2160p.*Перевірте пристрій/ }).check();
-  await page.getByRole("button", { name: /^Завантажити \(/ }).click();
+  await page.getByRole("button", { name: "Зберегти на сервер" }).click();
   await expect(page.getByText("Файл не такий, як обіцяно")).toBeVisible();
   await expect(page.getByText("720p, VP9")).toBeVisible();
   await accessible();
@@ -111,7 +111,7 @@ test("errors explain the next step", async () => {
 
 test("a running download shows progress and can be stopped", async () => {
   await analyze("slow");
-  await page.getByRole("button", { name: /^Завантажити \(/ }).click();
+  await page.getByRole("button", { name: "Зберегти на сервер" }).click();
   await expect(page.getByText(/Завантажую \d+%.*лишилося/)).toBeVisible();
   await page.getByRole("button", { name: "Зупинити" }).click();
   await expect(page.getByText("Зупинено")).toBeVisible();
@@ -122,7 +122,7 @@ test("playlist: only the chosen videos", async () => {
   await page.getByRole("checkbox", { name: /Елемент 2/ }).uncheck();
   await expect(page.getByText("Вибрано: 2")).toBeVisible();
   await page.getByRole("radio", { name: /Архів/ }).check();
-  await page.getByRole("button", { name: "Завантажити", exact: true }).click();
+  await page.getByRole("button", { name: "Зберегти на сервер" }).click();
   await page.getByRole("link", { name: "Бібліотека" }).click();
   await expect(page.getByText("Файлів: 5")).toBeVisible();
 });
@@ -137,6 +137,35 @@ test("library: verdict, search, delete", async () => {
   await expect(page.getByText("Файлів: 5")).toBeVisible();
   await page.getByRole("button", { name: "Видалити" }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Видалити" }).click();
+  await expect(page.getByText("Файлів: 4")).toBeVisible();
+});
+
+test("Save: the browser gets the file by itself, the library does not", async () => {
+  await page.getByRole("button", { name: "Прибрати завершені" }).click();
+  await expect(page.getByRole("link", { name: "Зберегти на цей пристрій" }).and(page.locator(".queue a"))).toHaveCount(0);
+  await analyze("ok");
+  await page.getByRole("radio", { name: /^2160p.*Перевірте пристрій/ }).check();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /^Зберегти \(/ }).click()]);
+  expect(file.suggestedFilename()).toBe("Тестове відео [2160p].mp4");
+  expect(JSON.parse(readFileSync(await file.path(), "utf8")).streams[0]).toMatchObject({ width: 3840, height: 2160 });
+  await expect(page.getByText("Сервер видалить цей файл")).toBeVisible();
+  await accessible();
+  // Once is enough: neither a reload nor another tab starts it again.
+  let again = 0;
+  const count = () => again++;
+  page.on("download", count);
+  await page.reload();
+  const other = await context.newPage();
+  other.on("download", count);
+  await other.goto("./");
+  await expect(other.getByText("Сервер видалить цей файл")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(again).toBe(0);
+  page.off("download", count);
+  await other.close();
+  const [manual] = await Promise.all([page.waitForEvent("download"), page.locator(".queue").getByRole("link", { name: "Зберегти на цей пристрій" }).click()]);
+  expect(await manual.failure()).toBeNull();
+  await page.getByRole("link", { name: "Бібліотека" }).click();
   await expect(page.getByText("Файлів: 4")).toBeVisible();
 });
 

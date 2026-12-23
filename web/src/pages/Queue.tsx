@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, type Job, type JobRequest, url } from "../api";
+import { saveHere } from "../device";
 import { useFormat, useI18n } from "../i18n";
 import { Failure, Problem, Thumb, streams, useAction } from "../ui";
 
@@ -28,19 +29,26 @@ export function Queue({ jobs, onChoose }: { jobs: Job[]; onChoose: (j: Job) => v
 function Row({ j, onChoose }: { j: Job; onChoose: (j: Job) => void }) {
   const { t } = useI18n();
   const f = useFormat();
-  const act = useAction((what: string) => (what === "delete" ? api("DELETE", `/jobs/${j.id}`) : api("POST", `/jobs/${j.id}/${what}`)));
+  // The answer is given here, so the file must arrive here too.
+  const here = () => { if (j.request.to_device) saveHere(j.id); };
+  const act = useAction((what: string) => {
+    if (what === "delete") return api("DELETE", `/jobs/${j.id}`);
+    if (what !== "cancel") here();
+    return api("POST", `/jobs/${j.id}/${what}`);
+  });
   // The same request again, with the one permission the user has just given.
   const allow = useAction((more: Partial<JobRequest>) => {
     const r = j.request;
+    here();
     return api("POST", `/jobs/${j.id}/replace`, {
       url: r.url, profile: r.profile.slug, container: r.container ?? "", height: r.height ?? 0, extras: r.extras, cookie_id: r.cookie_id ?? "", template: r.template ?? "",
-      allow_lower: r.allow_lower ?? false, allow_transcode: r.allow_transcode ?? false, ...more,
+      allow_lower: r.allow_lower ?? false, allow_transcode: r.allow_transcode ?? false, to_device: r.to_device ?? false, ...more,
     });
   });
   const p = j.progress;
   const o = j.request.option;
   const busy = act.busy || allow.busy;
-  const stage = p ? t(`stage.${p.stage}`) : t(`state.${j.state}`);
+  const stage = p ? t(`stage.${p.stage}`) : j.expired ? t("queue.expired") : t(`state.${j.state}`);
   return (
     <li className={`job ${j.state}`}>
       <Thumb src={j.info.thumbnail && url(`/jobs/${j.id}/thumbnail`)} />
@@ -70,9 +78,11 @@ function Row({ j, onChoose }: { j: Job; onChoose: (j: Job) => void }) {
           {j.state === "needs_decision" && j.error_code === "quality_unavailable" && <button type="button" disabled={busy} onClick={() => allow.run({ allow_lower: true })}>{t("queue.allowLower")}</button>}
           {j.state === "needs_decision" && <button type="button" className="primary" disabled={busy} onClick={() => onChoose(j)}>{t("queue.choose")}</button>}
           {j.state === "needs_decision" && j.error_code === "mismatch" && <button type="button" disabled={busy} onClick={() => act.run("accept")}>{t("queue.accept")}</button>}
-          {(j.state === "failed" || j.state === "canceled") && <button type="button" disabled={busy} onClick={() => act.run("retry")}>{t("queue.retry")}</button>}
+          {(j.state === "failed" || j.state === "canceled" || j.expired) && <button type="button" disabled={busy} onClick={() => act.run("retry")}>{t("queue.retry")}</button>}
           {j.state === "completed" && j.media_id && <a className="button" href={url(`/media/${j.media_id}/file`)} download>{t("library.save")}</a>}
+          {j.files?.map((x, n) => <a key={x.name} className="button" href={url(`/jobs/${j.id}/files/${n}`)} download title={x.name}>{n ? x.name.split(".").slice(-2).join(".").toUpperCase() : t("library.save")}</a>)}
         </div>
+        {j.expires_at && <p className="hint">{t("queue.until", { time: f.date(j.expires_at) })}</p>}
       </div>
       {j.state !== "running" && j.state !== "queued" && (
         <button type="button" className="quiet remove" aria-label={`${t("queue.remove")}: ${j.info.title}`} title={t("queue.remove")} disabled={busy} onClick={() => act.run("delete")}>✕</button>

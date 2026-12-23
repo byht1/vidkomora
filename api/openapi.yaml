@@ -248,6 +248,17 @@ paths:
       responses:
         '204': {description: Done}
         default: {$ref: '#/components/responses/Problem'}
+  /jobs/{id}/files/{n}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      - {name: n, in: path, required: true, schema: {type: integer}}
+    get:
+      operationId: downloadJobFile
+      summary: "Download a waiting file of a to_device job; supports Range"
+      security: [{session: []}, {token: []}]
+      responses:
+        '200': {description: OK, content: {'application/octet-stream': {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Problem'}
   /media/{id}/file:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string}}
@@ -628,6 +639,7 @@ components:
         extras: {$ref: '#/components/schemas/Extras'}
         cookie_id: {type: string}
         template: {type: string}
+        to_device: {type: boolean, description: "Keep the file for the browser for a limited time, not in the library"}
     StoredRequest:
       type: object
       required: [url, profile, extras]
@@ -644,6 +656,7 @@ components:
         template: {type: string}
         playlist: {type: string}
         index: {type: integer}
+        to_device: {type: boolean}
     Info:
       type: object
       required: [title]
@@ -677,6 +690,12 @@ components:
         acodec: {type: string}
         duration: {type: number}
         bitrate: {type: integer}
+    WaitingFile:
+      type: object
+      required: [name, size]
+      properties:
+        name: {type: string}
+        size: {type: integer}
     Job:
       type: object
       required: [id, state, position, created_at, attempts, request, info]
@@ -694,6 +713,10 @@ components:
         mismatch: {type: array, items: {type: string}}
         probe: {$ref: '#/components/schemas/Probe'}
         media_id: {type: string}
+        files: {type: array, items: {$ref: '#/components/schemas/WaitingFile'}}
+        kept_since: {type: integer}
+        expires_at: {type: integer}
+        expired: {type: boolean}
         progress: {$ref: '#/components/schemas/Progress'}
     Media:
       type: object

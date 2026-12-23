@@ -227,6 +227,7 @@ type jobBody struct {
 	Extras         *ytdlp.Extras `json:"extras"`
 	CookieID       string        `json:"cookie_id"`
 	Template       string        `json:"template"`
+	ToDevice       bool          `json:"to_device"`
 }
 
 // build turns the body into validated queue requests.
@@ -253,7 +254,7 @@ func (s *Server) build(r *http.Request, c *caller, b jobBody) ([]queue.Request, 
 		}
 	}
 	req := queue.Request{Profile: p, Container: b.Container, Height: b.Height, AllowLower: b.AllowLower, AllowTranscode: b.AllowTranscode,
-		Extras: ytdlp.Extras{Metadata: true, Chapters: true, Thumbnail: true}, CookieID: b.CookieID, Template: b.Template}
+		Extras: ytdlp.Extras{Metadata: true, Chapters: true, Thumbnail: true}, CookieID: b.CookieID, Template: b.Template, ToDevice: b.ToDevice}
 	if b.Extras != nil {
 		req.Extras = *b.Extras
 	}
@@ -413,6 +414,18 @@ func (s *Server) downloadRoutes() {
 		}
 		return image(w, r, s.Queue.Thumb(j.ID))
 	})
+	s.handle("GET /jobs/{id}/files/{n}", any_, func(w http.ResponseWriter, r *http.Request, c *caller) error {
+		n, err := strconv.Atoi(r.PathValue("n"))
+		if err != nil {
+			return queue.ErrNotFound
+		}
+		f, name, release, err := s.Queue.OpenFile(c.user.ID, r.PathValue("id"), n)
+		if err != nil {
+			return err
+		}
+		defer release()
+		return attachment(w, r, f, name)
+	})
 	act := func(f func(int64, string) error) handler {
 		return func(w http.ResponseWriter, r *http.Request, c *caller) error {
 			if err := f(c.user.ID, r.PathValue("id")); err != nil {
@@ -501,6 +514,18 @@ func image(w http.ResponseWriter, r *http.Request, file string) error {
 	return nil
 }
 
+func attachment(w http.ResponseWriter, r *http.Request, f *os.File, name string) error {
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Content-Type", first(mime.TypeByExtension(path.Ext(name)), "application/octet-stream"))
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	http.ServeContent(w, r, "", st.ModTime(), f)
+	return nil
+}
+
 // --- library ---
 
 func (s *Server) libraryRoutes() {
@@ -544,15 +569,7 @@ func (s *Server) libraryRoutes() {
 			return err
 		}
 		defer f.Close()
-		st, err := f.Stat()
-		if err != nil {
-			return err
-		}
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(m.Path)}))
-		w.Header().Set("Content-Type", first(mime.TypeByExtension(path.Ext(m.Path)), "application/octet-stream"))
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-		http.ServeContent(w, r, "", st.ModTime(), f)
-		return nil
+		return attachment(w, r, f, path.Base(m.Path))
 	})
 	s.handle("DELETE /media/{id}", any_, func(w http.ResponseWriter, r *http.Request, c *caller) error {
 		if err := s.Queue.DeleteMedia(c.user.ID, r.PathValue("id"), r.URL.Query().Get("files") != "false"); err != nil {
