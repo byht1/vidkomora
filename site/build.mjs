@@ -15,6 +15,16 @@ if (String(Object.keys(text.en)) !== String(Object.keys(text.uk))) throw new Err
 const esc = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const list = (l) => `<ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
 
+const line = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const icons = {
+  demo: line('<circle cx="12" cy="12" r="9"/><path d="M10 8.500v7l5.500-3.500z"/>'),
+  library: line('<rect x="3.500" y="4" width="7" height="7" rx="1.500"/><rect x="13.500" y="4" width="7" height="7" rx="1.500"/><rect x="3.500" y="14" width="7" height="6" rx="1.500"/><rect x="13.500" y="14" width="7" height="6" rx="1.500"/>'),
+  safe: line('<path d="M12 3l7.500 2.800v5.700c0 4.400-3.100 7.700-7.500 9.500-4.400-1.800-7.500-5.100-7.500-9.500V5.800z"/><path d="M8.800 12l2.300 2.300 4.200-4.500"/>'),
+  install: line('<path d="M12 3.500v11M7.500 10.500l4.500 4.500 4.500-4.500M4 19.500h16"/>'),
+  language: line('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18"/>'),
+  github: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.580 0 0 3.580 0 8c0 3.540 2.290 6.530 5.470 7.590.4.070.55-.17.55-.38 0-.19-.01-.82-.01-1.490-2.010.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.130-.28-.15-.68-.52-.01-.53.63-.01 1.080.58 1.230.82.72 1.210 1.870.87 2.330.66.07-.52.28-.87.51-1.070-1.780-.2-3.640-.89-3.640-3.950 0-.87.31-1.590.82-2.150-.08-.2-.36-1.020.08-2.120 0 0 .67-.21 2.200.82.64-.18 1.320-.27 2-.27s1.360.09 2 .27c1.530-1.040 2.200-.82 2.200-.82.44 1.100.16 1.920.08 2.120.51.56.82 1.270.82 2.150 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.480 0 1.070-.01 1.930-.01 2.200 0 .21.15.46.55.38A8.010 8.010 0 0016 8c0-4.420-3.580-8-8-8z"/></svg>',
+};
+
 function page(lang) {
   const t = Object.fromEntries(Object.entries(text[lang]).map(([k, v]) => [k, typeof v === "string" ? esc(v) : v]));
   const up = lang === "en" ? "" : "../";
@@ -43,10 +53,11 @@ function page(lang) {
 </head>
 <body>
 <a class="skip" href="#main">${t.skip}</a>
-<header>
-  <span class="brand"><img src="${up}icon.svg" alt="" width="30" height="30">VidKomora</span>
-  <nav><a href="${lang === "en" ? "uk/" : "../"}" hreflang="${lang === "en" ? "uk" : "en"}" lang="${lang === "en" ? "uk" : "en"}">${t.other}</a><a href="${repo}">${t.code}</a></nav>
-</header>
+<header><div class="wrap">
+  <a class="brand" href="./"><img src="${up}icon.svg" alt="" width="32" height="32">VidKomora</a>
+  <nav aria-label="${t.navLabel}">${[["demo", "demo", t.navDemo], ["library", "library", t.navLibrary], ["safe", "security", t.navSafe], ["install", "install", t.navInstall]].map(([i, id, s]) => `<a href="#${id}">${icons[i]}<span>${s}</span></a>`).join("")}</nav>
+  <div class="tools"><a href="${lang === "en" ? "uk/" : "../"}" hreflang="${lang === "en" ? "uk" : "en"}" lang="${lang === "en" ? "uk" : "en"}">${icons.language}<span>${t.other}</span></a><a class="gh" href="${repo}">${icons.github}<span>GitHub</span></a></div>
+</div></header>
 <main id="main">
 <section class="hero">
   <svg class="scene" viewBox="0 0 160 70" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="sky" d="M0 0h160v70H0z"/><circle class="sun" cx="122" cy="20" r="7"/><path class="far" d="M0 42Q35 16 72 36T160 28V70H0z"/><path class="near" d="M0 60Q50 38 95 55T160 49V70H0zM104 47V34h1.600v13zM104.800 18l7 18h-14z"/></svg>
@@ -78,7 +89,7 @@ function page(lang) {
   <div class="pair"><div><h3>${t.save}</h3><p>${t.deviceText}</p></div><div><h3>${t.saveServer}</h3><p>${t.serverText}</p></div></div>
 </section>
 
-<section class="shots" aria-labelledby="lib">
+<section class="shots" id="library" aria-labelledby="lib">
   <div class="wrap">
     <div class="say"><h2 id="lib">${t.libTitle}</h2><p>${t.libText}</p></div>
     <div class="frames"><img src="${up}library.png" alt="${t.libAlt}" width="1360" height="860" loading="lazy"><img src="${up}phone.png" alt="${t.phoneAlt}" width="390" height="844" loading="lazy"></div>
@@ -90,7 +101,7 @@ function page(lang) {
   <dl>${t.errors.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>
 </section>
 
-<section class="wrap pair lists">
+<section class="wrap pair lists" id="security">
   <div><h2>${t.safeTitle}</h2>${list(t.safe)}</div>
   <div><h2>${t.moreTitle}</h2>${list(t.more)}</div>
 </section>

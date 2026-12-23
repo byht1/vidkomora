@@ -26,6 +26,11 @@ for (const [path, save, server, good, bad] of [
       for (const i of await page.locator("img").all()) await i.scrollIntoViewIfNeeded();
       if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `site-${path.includes("uk") ? "uk" : "en"}-${colorScheme}.png`), fullPage: true });
     }
+    for (const width of [900, 1100]) {
+      await page.setViewportSize({ width, height: 740 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    for (const a of await page.getByRole("navigation").getByRole("link").all()) await expect(page.locator((await a.getAttribute("href"))!)).toHaveCount(1);
     await page.setViewportSize({ width: 360, height: 740 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `site-${path.includes("uk") ? "uk" : "en"}-phone.png`), fullPage: true });

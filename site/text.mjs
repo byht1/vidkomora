@@ -3,7 +3,7 @@ export default {
   en: {
     title: "VidKomora: a video downloader that is honest about quality",
     description: "Self-hosted video downloader. It shows the real qualities before the download and measures the file after it.",
-    skip: "Skip to the content", other: "Українська", code: "Source code",
+    skip: "Skip to the content", other: "Українська", navLabel: "Sections", navDemo: "Try it", navLibrary: "Library", navSafe: "Security", navInstall: "Install",
     h1: "You asked for 2160p. You get 2160p.",
     lead: "VidKomora is a video downloader for your own server. It shows what the site really offers, and it measures every finished file. If the quality is lower, you hear about it.",
     install: "Install", tryIt: "Try the choice below",
@@ -46,7 +46,7 @@ export default {
   uk: {
     title: "VidKomora: завантажувач відео, чесний щодо якості",
     description: "Завантажувач відео для власного сервера. Показує справжні якості до завантаження і вимірює файл після нього.",
-    skip: "До вмісту", other: "English", code: "Код програми",
+    skip: "До вмісту", other: "English", navLabel: "Розділи", navDemo: "Спробувати", navLibrary: "Бібліотека", navSafe: "Безпека", navInstall: "Встановити",
     h1: "Просили 2160p. Отримали 2160p.",
     lead: "VidKomora завантажує відео через ваш власний сервер. Вона показує, що сайт справді пропонує, і вимірює кожен готовий файл. Якщо якість нижча, ви про це дізнаєтеся.",
     install: "Встановити", tryIt: "Спробуйте вибір нижче",
