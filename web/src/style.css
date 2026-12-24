@@ -180,6 +180,27 @@ progress:indeterminate { background: repeating-linear-gradient(90deg, var(--ambe
 .shelf .row { gap: .35rem; margin-top: .5rem; }
 .shelf button, .shelf .button { min-height: 2.25rem; padding: .3rem .75rem; font-size: .875rem; }
 
+.cover { position: relative; }
+.pick { position: absolute; top: .4rem; left: .4rem; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; background: color-mix(in srgb, var(--panel) 88%, transparent); cursor: pointer; }
+.pick input[type="checkbox"] { width: 1.3rem; height: 1.3rem; margin: 0; }
+.picked .thumb { outline: 3px solid var(--amber); outline-offset: 2px; }
+.picking { min-height: 3.5rem; margin-bottom: .75rem; }
+.picking.active { position: sticky; top: .5rem; z-index: 2; background: var(--raised); border-radius: 10px; padding: .35rem 1rem; }
+.picking.active .quiet { color: var(--ink); }
+
+/* Several links */
+.batch { padding-top: 1.5rem; }
+.batch .field:has(textarea) { max-width: none; }
+.batch textarea { margin: 0; resize: vertical; }
+
+/* A new yt-dlp version: only where a corner is free. */
+.toast { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 3; width: 19.5rem; padding: 1rem 1.1rem; border-radius: 12px; background: var(--raised); box-shadow: 0 .5rem 2rem rgb(0 0 0 / .35); }
+.toast strong { display: block; padding-right: 2rem; }
+.toast .meta { color: var(--ink); }
+.toast .primary { width: 100%; margin-top: .6rem; }
+.toast .remove { position: absolute; top: .5rem; right: .5rem; min-height: 2rem; width: 2rem; padding: 0; color: var(--ink); }
+.shell:has(.toast) .queue { padding-bottom: 12rem; }
+
 /* Settings */
 .settings { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2.5rem; padding-top: 1rem; }
 .settings > nav { display: flex; flex-direction: column; gap: 2px; align-self: start; }
@@ -204,6 +225,8 @@ dialog .row { margin-top: 1.25rem; }
 .gate li { padding: .5rem 0; }
 
 @media (max-width: 68rem) {
+  .toast { display: none; }
+  .shell:has(.toast) .queue { padding-bottom: 3rem; }
   .shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .shell:not(.on-downloads) .queue { display: none; }
   .queue { margin: 0 2rem 3rem; border-radius: 14px; position: static; height: auto; }

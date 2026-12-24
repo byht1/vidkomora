@@ -195,7 +195,7 @@ export interface paths {
         /** Queue and recent jobs */
         get: operations["listJobs"];
         put?: never;
-        /** Add downloads. Send analysis_id with option_id, analysis_id with items, or only url. */
+        /** Add downloads. Send analysis_id with option_id, analysis_id with items, only url, or urls with one set of rules. */
         post: operations["addJobs"];
         delete?: never;
         options?: never;
@@ -367,6 +367,23 @@ export interface paths {
         };
         /** Download a waiting file of a to_device job; supports Range */
         get: operations["downloadJobFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Several files and their subtitles in one zip, made while it is sent */
+        get: operations["archiveMedia"];
         put?: never;
         post?: never;
         delete?: never;
@@ -832,6 +849,8 @@ export interface components {
         };
         JobRequest: {
             url?: string;
+            /** @description Several videos with the same rules; one wrong link refuses all */
+            urls?: string[];
             analysis_id?: string;
             option_id?: string;
             items?: number[];
@@ -1617,6 +1636,30 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    archiveMedia: {
+        parameters: {
+            query: {
+                /** @description 1 to 200 library ids separated by commas */
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             default: components["responses"]["Problem"];

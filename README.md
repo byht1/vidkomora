@@ -11,7 +11,7 @@ what the site really offers, choose where you will watch it, and get the file.
 - **Device profiles.** Choose TV, iPhone, Archive or Audio only instead of codecs. You can make your own profiles and share them as JSON.
 - **Clear errors.** You read what happened and what to do next, not raw program output.
 
-Also: playlists, subtitles, covers, chapters, file name templates, a library with
+Also: several links at once, several library files as one ZIP, playlists, subtitles, covers, chapters, file name templates, a library with
 search, cookies.txt, an API with tokens, English and Ukrainian, light and dark themes.
 
 <details><summary>Library, phone, light theme and settings</summary>

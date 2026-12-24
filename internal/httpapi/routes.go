@@ -226,6 +226,7 @@ func (s *Server) cookieFile(ctx context.Context, user int64, id string) (string,
 
 type jobBody struct {
 	URL            string        `json:"url"`
+	URLs           []string      `json:"urls"`
 	AnalysisID     string        `json:"analysis_id"`
 	OptionID       string        `json:"option_id"`
 	Items          []int         `json:"items"`
@@ -272,13 +273,27 @@ func (s *Server) build(r *http.Request, c *caller, b jobBody) ([]queue.Request, 
 		return fail(bad("bad_request", err.Error()))
 	}
 	if b.AnalysisID == "" {
-		if req.URL, err = egress.CheckURL(b.URL); err != nil {
-			return fail(bad("bad_url", ""))
-		}
 		if _, err = s.cookieFile(r.Context(), c.user.ID, b.CookieID); err != nil {
 			return fail(err)
 		}
-		return []queue.Request{req}, []queue.Info{{Title: req.URL}}, "", nil
+		links := b.URLs
+		if len(links) == 0 {
+			links = []string{b.URL}
+		}
+		if len(links) > maxLinks {
+			return fail(bad("too_many_links", ""))
+		}
+		var reqs []queue.Request
+		var infos []queue.Info
+		for i, l := range links { // all or nothing: a wrong link adds no jobs
+			x := req
+			if x.URL, err = egress.CheckURL(l); err != nil {
+				return fail(bad("bad_url", fmt.Sprintf("link %d", i+1)))
+			}
+			reqs = append(reqs, x)
+			infos = append(infos, queue.Info{Title: x.URL})
+		}
+		return reqs, infos, "", nil
 	}
 	a, err := s.analyses.get(c.user.ID, b.AnalysisID)
 	if err != nil {
@@ -552,6 +567,7 @@ func (s *Server) libraryRoutes() {
 		}
 		return ok(w, map[string]any{"items": l, "total": total})
 	})
+	s.handle("GET /media/archive", any_, s.archive)
 	s.handle("GET /media/{id}", any_, func(w http.ResponseWriter, r *http.Request, c *caller) error {
 		m, err := s.Queue.MediaByID(c.user.ID, r.PathValue("id"))
 		if err != nil {

@@ -19,17 +19,21 @@ export function saveHere(...ids: string[]) {
 const links: string[] = [];
 let busy = false;
 
-/** Browsers drop downloads that start in the same moment. */
-function next() {
-  const href = links.shift();
-  busy = href !== undefined;
-  if (!href) return;
+export function download(href: string) {
   const a = document.createElement("a");
   a.href = href;
   a.download = "";
   document.body.append(a);
   a.click();
   a.remove();
+}
+
+/** Browsers drop downloads that start in the same moment. */
+function next() {
+  const href = links.shift();
+  busy = href !== undefined;
+  if (!href) return;
+  download(href);
   setTimeout(next, 1000);
 }
 

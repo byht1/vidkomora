@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"io"
@@ -204,6 +205,104 @@ func TestFullPath(t *testing.T) {
 	c.expect(400, "POST", "/jobs", j{"url": "https://x.test/ok", "template": "{nope}"}, "bad_template")
 	c.expect(422, "POST", "/analyses", j{"url": "https://x.test/drm"}, "drm")
 	c.expect(404, "GET", "/nothing", nil, "not_found")
+}
+
+func TestSeveralLinksAndArchive(t *testing.T) {
+	c := start(t)
+	c.setup()
+	var jobs []struct{ ID, State string }
+	c.expect(400, "POST", "/jobs", j{"urls": []string{"https://x.test/ok", "ftp://x.test/a"}}, "bad_url")
+	c.expect(400, "POST", "/jobs", j{"urls": slices.Repeat([]string{"https://x.test/ok"}, maxLinks+1)}, "too_many_links")
+	if c.do("GET", "/jobs", nil, &jobs); len(jobs) != 0 {
+		t.Fatalf("a refused request added jobs: %+v", jobs)
+	}
+	// The fake site has 1080p and 2160p, so 1440p is missing: it asks.
+	if st := c.do("POST", "/jobs", j{"urls": []string{"https://x.test/ok?1"}, "profile": "archive", "height": 1440}, &jobs); st != 201 {
+		t.Fatal(st)
+	}
+	ask := jobs[0].ID
+	subs := j{"thumbnail": false, "metadata": true, "chapters": true, "subtitles": j{"mode": "file", "langs": []string{"uk"}, "auto": false}}
+	if st := c.do("POST", "/jobs", j{"urls": []string{"https://x.test/ok?2", "https://x.test/ok?3"}, "profile": "archive", "height": 1080, "extras": subs}, &jobs); st != 201 || len(jobs) != 2 {
+		t.Fatal(st, jobs)
+	}
+	var one struct {
+		State string
+		Code  string `json:"error_code"`
+	}
+	wait := func(id, state string) {
+		t.Helper()
+		for end := time.Now().Add(15 * time.Second); one.State != state; time.Sleep(30 * time.Millisecond) {
+			if c.do("GET", "/jobs/"+id, nil, &one); time.Now().After(end) {
+				t.Fatalf("%s: %+v", id, one)
+			}
+		}
+	}
+	wait(jobs[0].ID, "completed")
+	one.State = ""
+	wait(jobs[1].ID, "completed")
+	one.State = ""
+	wait(ask, "needs_decision")
+	if one.Code != "quality_unavailable" {
+		t.Errorf("%+v", one)
+	}
+
+	ids := jobs[0].ID + "," + jobs[1].ID
+	res, err := c.http.Get(c.base + "/api/v1/media/archive?ids=" + ids + "," + jobs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != 200 || res.ContentLength != int64(len(b)) || res.Header.Get("Content-Type") != "application/zip" {
+		t.Fatalf("%v %d %d %d", err, res.StatusCode, res.ContentLength, len(b))
+	}
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := io.Copy(io.Discard, r); err != nil || n == 0 { // checks the sum too
+			t.Errorf("%s: %d %v", f.Name, n, err)
+		}
+		if names[strings.ToLower(f.Name)] || strings.ContainsAny(f.Name, `/\\`) || time.Since(f.Modified) > 48*time.Hour {
+			t.Errorf("bad entry %q %v", f.Name, f.Modified)
+		}
+		names[strings.ToLower(f.Name)] = true
+	}
+	if len(names) != 4 {
+		t.Errorf("two videos with subtitles are expected: %v", names)
+	}
+
+	c.expect(400, "GET", "/media/archive?ids=,", nil, "bad_request")
+	c.expect(404, "GET", "/media/archive?ids="+ids+",nope", nil, "not_found")
+	var m struct{ Path string }
+	c.do("GET", "/media/"+jobs[0].ID, nil, &m)
+	if err = c.s.Queue.Library.Remove(m.Path); err != nil {
+		t.Fatal(err)
+	}
+	c.expect(404, "GET", "/media/archive?ids="+ids, nil, "file_missing")
+	c.expect(404, "HEAD", "/media/archive?ids="+ids, nil, "")
+	c.http.Jar, _ = cookiejar.New(nil)
+	c.expect(401, "GET", "/media/archive?ids="+ids, nil, "login_needed")
+}
+
+// Files over 4 GB change the format of a zip. The length must still be right.
+func TestArchiveLengthOver4GB(t *testing.T) {
+	big := []packed{{name: "a.mkv", size: 5 << 30}, {name: "b.srt", size: 3}, {name: "c.mkv", size: 1<<32 - 1}}
+	var a, b counter
+	n := func(w io.Writer, f packed) (uint32, error) { return 0, zeros(w, f.size) }
+	if err := pack(&a, big, n); err != nil {
+		t.Fatal(err)
+	}
+	err := pack(&b, big, func(w io.Writer, f packed) (uint32, error) { return 0xffffffff, zeros(w, f.size) })
+	if err != nil || a != b || int64(a) <= 9<<30 {
+		t.Errorf("%v %d %d", err, a, b)
+	}
 }
 
 func TestCSRFAndTokens(t *testing.T) {

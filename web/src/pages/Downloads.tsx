@@ -3,9 +3,11 @@ import { createPortal } from "react-dom";
 import { type Analysis, api, type CookieFile, type Extras, type Job, type JobRequest, type Media, type Option, type ProfileItem, type Setting, url } from "../api";
 import { saveHere } from "../device";
 import { dynamic, type Key, type T, useFormat, useI18n } from "../i18n";
+import { findLinks } from "../links";
 import { Check, codec, Confirm, Failure, Field, streams, submit, Thumb, useAction } from "../ui";
+import { Batch } from "./Batch";
 
-const defaults: Extras = { thumbnail: true, metadata: true, chapters: true, subtitles: { mode: "none", langs: [], auto: false } };
+export const defaults: Extras = { thumbnail: true, metadata: true, chapters: true, subtitles: { mode: "none", langs: [], auto: false } };
 
 export const profileName = (t: T, p: { slug: string; name: string }) => dynamic(t, "profile", p.slug) === p.slug ? p.name : dynamic(t, "profile", p.slug);
 
@@ -21,6 +23,8 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
   const [template, setTemplate] = useState("");
   const [a, setA] = useState<Analysis | null>(null);
   const [added, setAdded] = useState<"" | "device" | "server">("");
+  const [many, setMany] = useState<string | null>(null); // the text of the form for several links
+  const [count, setCount] = useState(1);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -34,11 +38,12 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
     }).catch(() => {});
   }, [visible]);
 
-  const analyze = useAction(async (u: string, playlist: boolean) => {
+  const analyze = useAction(async (u: string, playlist: boolean, jar: string) => {
     location.hash = "#/downloads";
+    setMany(null);
     setA(null);
     setAdded("");
-    setA(await api<Analysis>("POST", "/analyses", { url: u.trim(), playlist, cookie_id: cookie }));
+    setA(await api<Analysis>("POST", "/analyses", { url: u.trim(), playlist, cookie_id: jar }));
   });
   const { run } = analyze;
   const again = useRef(run);
@@ -47,7 +52,7 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
   useEffect(() => {
     if (!replacing) return;
     setLink(replacing.request.url);
-    void again.current(replacing.request.url, false);
+    void again.current(replacing.request.url, false, replacing.request.cookie_id ?? "");
   }, [replacing]);
 
   const add = async (r: JobRequest) => {
@@ -56,15 +61,33 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
     else ids = (await api<Job[]>("POST", "/jobs", r)).map((j) => j.id);
     if (r.to_device) saveHere(...ids);
     setA(null);
+    setMany(null);
     setLink("");
     onReplaced();
+    setCount(ids.length);
     setAdded(r.to_device ? "device" : "server");
     input.current?.focus();
   };
 
+  const several = (text: string) => {
+    location.hash = "#/downloads";
+    onReplaced();
+    setA(null);
+    setAdded("");
+    setLink("");
+    analyze.setError(null);
+    setMany(text);
+  };
+
   const form = (
-    <form className="link" onSubmit={submit(() => run(link, false))}>
-      <input ref={input} aria-label={t("home.url")} type="url" inputMode="url" required placeholder={t("home.placeholder")} autoComplete="off" value={link} onChange={(e) => { setLink(e.target.value); setAdded(""); }} />
+    <form className="link" onSubmit={submit(() => run(link, false, cookie))}>
+      <input ref={input} aria-label={t("home.url")} type="url" inputMode="url" required placeholder={t("home.placeholder")} autoComplete="off" value={link} onChange={(e) => { setLink(e.target.value); setAdded(""); }}
+        onPaste={(e) => {
+          const text = e.clipboardData.getData("text");
+          if (findLinks(text).links.length < 2) return;
+          e.preventDefault(); // one line cannot hold them
+          several(text);
+        }} />
       {cookies.length > 0 && (
         <select aria-label={t("home.cookies")} value={cookie} onChange={(e) => setCookie(e.target.value)}>
           <option value="">{t("home.noCookies")}</option>
@@ -85,27 +108,28 @@ export function Downloads({ slot, visible, replacing, onReplaced, mediaVersion }
         )}
         <div role="status">
           {analyze.busy && <div className="hero waiting"><p className="cap working">{t("home.analyzing")}</p></div>}
-          {added && <p className="notice ok">{t(added === "device" ? "home.addedDevice" : "home.added")}</p>}
+          {added && <p className="notice ok">{count > 1 ? t(added === "device" ? "batch.addedDevice" : "batch.added", { count }) : t(added === "device" ? "home.addedDevice" : "home.added")}</p>}
         </div>
         <Failure error={analyze.error} />
         {a && profiles.length > 0 && (
-          <Choice key={a.id} a={a} profiles={profiles} start={replacing?.request.profile.slug ?? start} template={template} onAdd={add}
-            onPlaylist={!replacing && a.kind === "video" && /[?&]list=/.test(a.url) ? () => void run(a.url, true) : undefined} />
+          <Choice key={a.id} a={a} profiles={profiles} start={replacing?.request.profile.slug ?? start} old={replacing?.request} template={template} onAdd={add}
+            onPlaylist={!replacing && a.kind === "video" && /[?&]list=/.test(a.url) ? () => void run(a.url, true, cookie) : undefined} />
         )}
-        {!a && !analyze.busy && <Welcome version={mediaVersion} quiet={Boolean(analyze.error)} />}
+        {many !== null && profiles.length > 0 && <Batch text={many} onText={setMany} profiles={profiles} start={start} template={template} cookie={cookie} onAdd={add} onClose={() => setMany(null)} />}
+        {!a && many === null && !analyze.busy && <Welcome version={mediaVersion} quiet={Boolean(analyze.error)} onSeveral={() => several(findLinks(link).links.join("\n"))} />}
       </div>
     </>
   );
 }
 
 /** Before a link: an invitation and the newest files. */
-function Welcome({ version, quiet }: { version: number; quiet: boolean }) {
+function Welcome({ version, quiet, onSeveral }: { version: number; quiet: boolean; onSeveral: () => void }) {
   const { t } = useI18n();
   const [recent, setRecent] = useState<Media[]>([]);
   useEffect(() => void api<{ items: Media[] }>("GET", "/media?limit=6").then((d) => setRecent(d.items)).catch(() => {}), [version]);
   return (
     <>
-      {!quiet && <div className="welcome"><h2>{t("home.welcome")}</h2><p>{t("home.welcomeHelp")}</p></div>}
+      {!quiet && <div className="welcome"><h2>{t("home.welcome")}</h2><p>{t("home.welcomeHelp")}</p><button type="button" onClick={onSeveral}>{t("batch.open")}</button></div>}
       {recent.length > 0 && (
         <section aria-labelledby="recent">
           <h3 id="recent">{t("home.recent")}</h3>
@@ -120,7 +144,7 @@ function Welcome({ version, quiet }: { version: number; quiet: boolean }) {
   );
 }
 
-function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analysis; profiles: ProfileItem[]; start: string; template: string; onAdd: (r: JobRequest) => Promise<void>; onPlaylist?: (() => void) | undefined }) {
+function Choice({ a, profiles, start, old, template, onAdd, onPlaylist }: { a: Analysis; profiles: ProfileItem[]; start: string; old?: Job["request"] | undefined; template: string; onAdd: (r: JobRequest) => Promise<void>; onPlaylist?: (() => void) | undefined }) {
   const { t } = useI18n();
   const f = useFormat();
   const [slug, setSlug] = useState(profiles.some((p) => p.slug === start) ? start : profiles[0]!.slug);
@@ -128,8 +152,8 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
   const [container, setContainer] = useState("");
   const [options, setOptions] = useState<Option[] | null>(null);
   const [picked, setPicked] = useState("");
-  const [extras, setExtras] = useState(defaults);
-  const [name, setName] = useState(template);
+  const [extras, setExtras] = useState(old?.extras ?? defaults);
+  const [name, setName] = useState(old?.template || template);
   const [items, setItems] = useState<Set<number>>(() => new Set(a.entries.map((e) => e.index)));
   const [height, setHeight] = useState(0);
   const [lower, setLower] = useState(false);
@@ -156,7 +180,6 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
   }, [a.id, slug, container, list]);
 
   const option = options?.find((o) => o.id === picked);
-  const formats = profile.kind === "audio" ? ["mp3", "m4a", "opus", "flac"] : ["mp4", "mkv", "webm"];
   const send = (allow: boolean, device: boolean) =>
     void add.run({
       analysis_id: a.id, profile: slug, container, extras, template: name === template ? "" : name, allow_transcode: allow, to_device: device,
@@ -178,48 +201,17 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
       </div>
       <form onSubmit={submit(() => go(true))}>
         {list && <Items a={a} items={items} onChange={setItems} />}
-        <div className="picks">
-        <fieldset className="seg">
-          <legend>{t("home.device")}</legend>
-          {profiles.map((p) => (
-            <label key={p.slug}>
-              <input className="over" type="radio" name="profile" value={p.slug} checked={p.slug === slug} onChange={() => { setSlug(p.slug); setContainer(""); }} />
-              <span>{profileName(t, p)}</span>
-            </label>
-          ))}
-        </fieldset>
-        <Field label={t("home.container")}>
-          {(p) => (
-            <select {...p} value={container} onChange={(e) => setContainer(e.target.value)}>
-              <option value="">{t("home.auto")}</option>
-              {formats.map((x) => <option key={x} value={x}>{x.toUpperCase()}</option>)}
-            </select>
-          )}
-        </Field>
-        </div>
+        <ProfilePicks profiles={profiles} slug={slug} onSlug={(x) => { setSlug(x); setContainer(""); }} container={container} onContainer={setContainer} />
         {profile.builtin && <p className="meta">{dynamic(t, "profileHelp", profile.slug)}</p>}
         {list ? (
-          <>
-            {profile.kind !== "audio" && (
-              <Field label={t("playlist.height")}>
-                {(p) => (
-                  <select {...p} value={height} onChange={(e) => setHeight(Number(e.target.value))}>
-                    <option value={0}>{t("playlist.best")}</option>
-                    {[4320, 2160, 1440, 1080, 720, 480, 360].map((h) => <option key={h} value={h}>{h}p</option>)}
-                  </select>
-                )}
-              </Field>
-            )}
-            {height > 0 && <Check label={t("playlist.lower")} checked={lower} onChange={setLower} />}
-            <Check label={t("playlist.transcode")} checked={convert} onChange={setConvert} />
-          </>
+          <Rules audio={profile.kind === "audio"} height={height} onHeight={setHeight} lower={lower} onLower={setLower} convert={convert} onConvert={setConvert} />
         ) : (
           options && <Options options={options} picked={picked} onPick={setPicked} />
         )}
         <Failure error={error} />
         <details className="extras">
           <summary>{t("home.extras")}</summary>
-          <ExtrasForm a={a} audio={profile.kind === "audio"} value={extras} onChange={setExtras} />
+          <ExtrasForm subtitles={a.subtitles} audio={profile.kind === "audio"} value={extras} onChange={setExtras} />
           <TemplateField value={name} onChange={setName} analysis={list ? "" : a.id} />
         </details>
         <Failure error={add.error} />
@@ -239,6 +231,53 @@ function Choice({ a, profiles, start, template, onAdd, onPlaylist }: { a: Analys
         </Confirm>
       )}
     </section>
+  );
+}
+
+export function ProfilePicks({ profiles, slug, onSlug, container, onContainer }: { profiles: ProfileItem[]; slug: string; onSlug: (s: string) => void; container: string; onContainer: (c: string) => void }) {
+  const { t } = useI18n();
+  const formats = profiles.find((p) => p.slug === slug)?.kind === "audio" ? ["mp3", "m4a", "opus", "flac"] : ["mp4", "mkv", "webm"];
+  return (
+    <div className="picks">
+      <fieldset className="seg">
+        <legend>{t("home.device")}</legend>
+        {profiles.map((p) => (
+          <label key={p.slug}>
+            <input className="over" type="radio" name="profile" value={p.slug} checked={p.slug === slug} onChange={() => onSlug(p.slug)} />
+            <span>{profileName(t, p)}</span>
+          </label>
+        ))}
+      </fieldset>
+      <Field label={t("home.container")}>
+        {(p) => (
+          <select {...p} value={container} onChange={(e) => onContainer(e.target.value)}>
+            <option value="">{t("home.auto")}</option>
+            {formats.map((x) => <option key={x} value={x}>{x.toUpperCase()}</option>)}
+          </select>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+/** What to take when nobody looks at each video. */
+export function Rules({ audio, height, onHeight, lower, onLower, convert, onConvert }: { audio: boolean; height: number; onHeight: (h: number) => void; lower: boolean; onLower: (v: boolean) => void; convert: boolean; onConvert: (v: boolean) => void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      {!audio && (
+        <Field label={t("playlist.height")}>
+          {(p) => (
+            <select {...p} value={height} onChange={(e) => onHeight(Number(e.target.value))}>
+              <option value={0}>{t("playlist.best")}</option>
+              {[4320, 2160, 1440, 1080, 720, 480, 360].map((h) => <option key={h} value={h}>{h}p</option>)}
+            </select>
+          )}
+        </Field>
+      )}
+      {!audio && height > 0 && <Check label={t("playlist.lower")} checked={lower} onChange={onLower} />}
+      <Check label={t("playlist.transcode")} checked={convert} onChange={onConvert} />
+    </>
   );
 }
 
@@ -300,10 +339,10 @@ function Items({ a, items, onChange }: { a: Analysis; items: Set<number>; onChan
   );
 }
 
-function ExtrasForm({ a, audio, value, onChange }: { a: Analysis; audio: boolean; value: Extras; onChange: (e: Extras) => void }) {
+export function ExtrasForm({ subtitles, audio, value, onChange }: { subtitles: string[]; audio: boolean; value: Extras; onChange: (e: Extras) => void }) {
   const { t, lang } = useI18n();
   const s = value.subtitles;
-  const [langs, setLangs] = useState("");
+  const [langs, setLangs] = useState((s.langs ?? []).join(", "));
   const setSubs = (x: Partial<Extras["subtitles"]>) => onChange({ ...value, subtitles: { ...s, ...x } });
   const parse = (v: string) => v.split(/[\s,]+/).filter(Boolean);
   return (
@@ -326,7 +365,7 @@ function ExtrasForm({ a, audio, value, onChange }: { a: Analysis; audio: boolean
       )}
       {!audio && s.mode !== "none" && (
         <>
-          <Field label={t("extras.langs")} hint={a.subtitles.length ? t("extras.available", { list: a.subtitles.slice(0, 40).join(", ") }) : undefined}>
+          <Field label={t("extras.langs")} hint={subtitles.length ? t("extras.available", { list: subtitles.slice(0, 40).join(", ") }) : undefined}>
             {(p) => <input {...p} value={langs} onChange={(e) => { setLangs(e.target.value); setSubs({ langs: parse(e.target.value) }); }} />}
           </Field>
           <Check label={t("extras.auto")} checked={s.auto ?? false} onChange={(auto) => setSubs({ auto })} />

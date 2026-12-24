@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { saveFinished } from "./device";
 import { api, type Folder, type Job, type Media, type Session, setCsrf, setLoggedOut, url } from "./api";
+import { EngineNotice } from "./EngineNotice";
 import { languages, useI18n } from "./i18n";
 import { Downloads } from "./pages/Downloads";
 import { Queue } from "./pages/Queue";
@@ -169,6 +170,8 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   useEffect(() => saveFinished(jobs), [jobs]);
   const active = jobs.filter((j) => j.state === "running" || j.state === "queued" || j.state === "needs_decision").length;
   useEffect(() => void (document.title = `${active ? `(${active}) ` : ""}${t(`nav.${page}`)} | VidKomora`), [page, active, t]);
+  // Several videos may lack the chosen format; the queue can be out of sight.
+  const lacking = jobs.filter((j) => j.state === "needs_decision" && j.error_code !== "mismatch").toSorted((a, b) => a.position - b.position);
   const logout = async () => {
     await api("POST", "/auth/logout").catch(() => {});
     setCsrf("");
@@ -193,6 +196,10 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         {!online && <p className="offline" role="status">{t("common.offline")}</p>}
         <main id="main" tabIndex={-1}>
           <h1 className="sr">{t(`nav.${page}`)}</h1>
+          {lacking.length > 0 && !replacing && (
+            <p className="row notice between" role="status"><span>{t("queue.lacking", { count: lacking.length, title: lacking[0]!.info.title })}</span>
+              <button type="button" className="primary" onClick={() => choose(lacking[0]!)}>{t("queue.fix")}</button></p>
+          )}
           {/* Stays mounted: the link field is in the header of every page. */}
           <Downloads slot={slot} visible={page === "downloads"} replacing={replacing} onReplaced={() => setReplacing(null)} mediaVersion={mediaVersion} />
           {page === "library" && <Library version={mediaVersion} />}
@@ -200,6 +207,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
         </main>
       </div>
       <Queue jobs={jobs} onChoose={choose} />
+      <EngineNotice />
     </div>
   );
 }

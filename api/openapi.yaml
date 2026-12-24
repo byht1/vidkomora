@@ -139,7 +139,7 @@ paths:
         default: {$ref: '#/components/responses/Problem'}
     post:
       operationId: addJobs
-      summary: "Add downloads. Send analysis_id with option_id, analysis_id with items, or only url."
+      summary: "Add downloads. Send analysis_id with option_id, analysis_id with items, only url, or urls with one set of rules."
       security: [{session: []}, {token: []}]
       requestBody:
         required: true
@@ -258,6 +258,16 @@ paths:
       security: [{session: []}, {token: []}]
       responses:
         '200': {description: OK, content: {'application/octet-stream': {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Problem'}
+  /media/archive:
+    get:
+      operationId: archiveMedia
+      summary: "Several files and their subtitles in one zip, made while it is sent"
+      security: [{session: []}, {token: []}]
+      parameters:
+        - {name: ids, in: query, required: true, description: "1 to 200 library ids separated by commas", schema: {type: string}}
+      responses:
+        '200': {description: OK, content: {'application/zip': {schema: {type: string, format: binary}}}}
         default: {$ref: '#/components/responses/Problem'}
   /media/{id}/file:
     parameters:
@@ -628,6 +638,7 @@ components:
       type: object
       properties:
         url: {type: string}
+        urls: {type: array, maxItems: 200, items: {type: string}, description: "Several videos with the same rules; one wrong link refuses all"}
         analysis_id: {type: string}
         option_id: {type: string}
         items: {type: array, items: {type: integer}}

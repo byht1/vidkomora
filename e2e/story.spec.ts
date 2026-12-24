@@ -169,6 +169,91 @@ test("Save: the browser gets the file by itself, the library does not", async ()
   await expect(page.getByText("Файлів: 4")).toBeVisible();
 });
 
+test("several links: one button, and only the video without the format asks", async () => {
+  await page.getByRole("button", { name: "Прибрати завершені" }).click();
+  await page.getByRole("link", { name: "Завантаження" }).click();
+  // A real paste: one line cannot hold several links, so the form opens.
+  await page.getByLabel("Посилання на відео").evaluate((el) => {
+    const d = new DataTransfer();
+    d.setData("text", "https://video.test/ok?a\nhttps://video.test/ok?b\nбез посилання");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+  });
+  const form = page.locator(".batch");
+  await expect(form.getByText("Відео: 2")).toBeVisible();
+  await expect(form.getByText("Тут немає посилання")).toContainText("без посилання");
+  await expect(form.getByRole("button", { name: "Зберегти на сервер" })).toBeDisabled();
+  await form.getByLabel("Посилання").fill("https://video.test/ok?a\nhttps://video.test/ok?b");
+  await form.getByRole("radio", { name: /Архів/ }).check();
+  await form.getByLabel("Якість").selectOption("1080");
+  await accessible();
+  await form.getByRole("button", { name: "Зберегти на сервер" }).click();
+  await expect(page.getByText("Додано до черги: 2")).toBeVisible();
+  await expect(page.locator(".queue .job.completed")).toHaveCount(2);
+
+  // 1440p is not offered: nothing is lowered in silence, the format is changed for this video.
+  await page.getByRole("button", { name: "Додати кілька посилань" }).click();
+  await form.getByLabel("Посилання").fill("https://video.test/ok?c\nhttps://video.test/ok?d");
+  await form.getByLabel("Якість").selectOption("1440");
+  await form.getByRole("button", { name: "Зберегти на сервер" }).click();
+  const notice = page.getByText(/Немає вибраного формату.*: 2\./);
+  await expect(notice).toBeVisible();
+  await accessible();
+  await page.getByRole("button", { name: "Змінити формат" }).click();
+  await page.getByRole("radio", { name: /^1080p/ }).first().check();
+  await page.locator(".choice").getByRole("button", { name: "Зберегти на сервер" }).click();
+  await expect(page.getByText(/Немає вибраного формату.*: 1\./)).toBeVisible();
+  await page.locator(".queue").getByRole("button", { name: "Взяти найкращу доступну" }).click();
+  await expect(page.getByText(/Немає вибраного формату/)).toBeHidden();
+  await expect(page.locator(".queue .job.completed")).toHaveCount(4);
+});
+
+test("library: chosen videos arrive as one zip", async () => {
+  await page.getByRole("link", { name: "Бібліотека" }).click();
+  await expect(page.getByText("Файлів: 8")).toBeVisible();
+  const boxes = page.getByRole("checkbox", { name: /^Вибрати «/ });
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await boxes.nth(2).check();
+  await expect(page.getByText(/Вибрано: 3/)).toBeVisible();
+  await accessible();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "одним ZIP" }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^VidKomora .*\.zip$/);
+  expect(await file.failure()).toBeNull();
+  const zip = readFileSync(await file.path());
+  expect(zip.subarray(0, 4).toString("latin1")).toBe("PK\x03\x04");
+  expect(zip.readUInt16LE(zip.length - 12)).toBe(3); // files in the directory
+  await expect(page.getByText(/Вибрано:/)).toBeHidden();
+});
+
+test("a new yt-dlp is announced in the corner of a wide screen only", async () => {
+  const status = { current: "2026.01.01", bundled: "2026.01.01", installed: [], latest: "2026.02.02", update_available: true };
+  await page.route("**/system/engine", (r) => r.fulfill({ json: status }));
+  await page.route("**/system/engine/update", (r) => r.fulfill({ json: { ...status, current: "2026.02.02", update_available: false } }));
+  await page.goto("./#/library");
+  await page.reload();
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("Доступна нова версія yt-dlp 2026.02.02");
+  await accessible();
+  const box = (await toast.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(view.width - box.x - box.width).toBeLessThan(40);
+  expect(view.height - box.y - box.height).toBeLessThan(40);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toast).toBeHidden();
+  await page.setViewportSize(view);
+  await toast.getByRole("button", { name: "Оновити yt-dlp" }).click();
+  await expect(toast).toContainText("yt-dlp оновлено до 2026.02.02");
+  await toast.getByRole("button", { name: "Закрити" }).click();
+  await expect(toast).toHaveCount(0);
+  await page.reload();
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Закрити" }).click();
+  await page.reload();
+  await expect(page.getByText("Файлів: 8")).toBeVisible();
+  await expect(toast).toHaveCount(0); // this version was closed
+  await page.unrouteAll();
+});
+
 test("settings: every tab opens, a change is saved, environment values are locked", async () => {
   await page.getByRole("link", { name: "Налаштування" }).click();
   await page.getByLabel("Одночасних завантажень").fill("3");
